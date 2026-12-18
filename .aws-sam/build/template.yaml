@@ -1,0 +1,87 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Serverless Cloud Storage API
+Globals:
+  Function:
+    Runtime: python3.12
+    Timeout: 30
+    MemorySize: 256
+    Architectures:
+    - x86_64
+    Environment:
+      Variables:
+        FILES_TABLE:
+          Ref: FilesTable
+        STORAGE_BUCKET:
+          Ref: StorageBucket
+Resources:
+  StorageApi:
+    Type: AWS::Serverless::Api
+    Properties:
+      StageName: dev
+      Cors:
+        AllowMethods: '''GET,POST,PUT,DELETE,OPTIONS'''
+        AllowHeaders: '''Content-Type,Authorization'''
+        AllowOrigin: '''*'''
+  FilesTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: cloud-storage-files
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+      - AttributeName: id
+        AttributeType: S
+      - AttributeName: name
+        AttributeType: S
+      KeySchema:
+      - AttributeName: id
+        KeyType: HASH
+      GlobalSecondaryIndexes:
+      - IndexName: NameIndex
+        KeySchema:
+        - AttributeName: name
+          KeyType: HASH
+        - AttributeName: id
+          KeyType: RANGE
+        Projection:
+          ProjectionType: ALL
+  StorageBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+        - ServerSideEncryptionByDefault:
+            SSEAlgorithm: AES256
+      VersioningConfiguration:
+        Status: Enabled
+  HealthFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: HealthFunction
+      Handler: health.lambda_handler
+      Events:
+        Health:
+          Type: Api
+          Properties:
+            RestApiId:
+              Ref: StorageApi
+            Path: /health
+            Method: GET
+    Metadata:
+      SamResourceId: HealthFunction
+Outputs:
+  ApiUrl:
+    Description: API Gateway endpoint
+    Value:
+      Fn::Sub: https://${StorageApi}.execute-api.${AWS::Region}.amazonaws.com/dev/
+  FilesTableName:
+    Value:
+      Ref: FilesTable
+  StorageBucketName:
+    Value:
+      Ref: StorageBucket
